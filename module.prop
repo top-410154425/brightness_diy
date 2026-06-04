@@ -1,0 +1,7 @@
+id=brightness_diy
+name=亮度DIY
+version=20260604
+versionCode=2026060400
+author=top大佬(酷安)
+description=自定义自动亮度，打开自动亮度后生效。配置文件config.conf，支持webui。
+updateJson=https://网址/brightness_diy/update.json
