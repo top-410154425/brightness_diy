@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>亮度 DIY</title>
+<link rel="stylesheet" href="style.css">
+<style>
+/* 输入法遮挡：动态留白 */
+#pageContent {
+  padding-bottom: 50px; /* 无输入法时极小留白 */
+  transition: padding-bottom 0.3s ease; /* 平滑过渡 */
+}
+
+/* 弹窗样式 */
+#alertModal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.5);
+  align-items: center;
+  justify-content: center;
+  z-index: 10000;
+}
+#alertModal .modal-box {
+  width: 50%;
+  max-width: 280px;
+  background: #fff;
+  border-radius: 20px;
+  padding: 24px;
+  box-shadow: 0 8px 30px rgba(0,0,0,0.12);
+  text-align: center;
+  max-height: 80vh; /* 限制最大高度 */
+  overflow-y: auto; /* 长文本滚动 */
+}
+#alertModal .modal-header {
+  font-size: 15px;
+  color: #333;
+  line-height: 1.5;
+  margin-bottom: 24px;
+  word-break: break-word; /* 长文本换行 */
+}
+#alertModal .modal-footer button {
+  width: 100%;
+  padding: 12px;
+  border-radius: 12px;
+  border: none;
+  background: linear-gradient(135deg, #ff6700 0%, #ff8533 100%);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+#alertModal .modal-footer button:active {
+  transform: scale(0.98);
+}
+</style>
+</head>
+
+<body>
+<!-- 弹窗 -->
+<div id="alertModal">
+  <div class="modal-box">
+    <div class="modal-header" id="alertMessage"></div>
+    <div class="modal-footer">
+      <button id="alertCloseBtn">确定</button>
+    </div>
+  </div>
+</div>
+
+<!-- 主内容区（动态留白） -->
+<div class="page" id="pageContent">
+  <!-- 顶部标题 + 按钮 -->
+  <div class="header">
+    <div class="header-inner">
+      <h1>亮度 DIY</h1>
+      <div class="top-btns">
+        <label class="switch">
+          <input type="checkbox" id="SERVICE_PAUSE" checked> <!-- 默认打开 -->
+          <span class="slider"></span>
+        </label>
+        <button onclick="resetDefault()">重置默认</button>
+        <button onclick="openLog()">日志</button>
+        <button onclick="donate()">捐赠</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 状态显示 -->
+  <div class="status">
+    <div>模块状态：<span id="SERVICE_PAUSE_TEXT">运行中</span></div> <!-- 默认显示运行中 -->
+    <div>目标亮度：<span id="CURRENT_BRIGHTNESS">-</span></div>
+    <div>环境光：<span id="CURRENT_LUX">-</span></div>
+    <div>自动亮度：<span id="AUTO_MODE">-</span></div>
+  </div>
+
+  <!-- 暗处环境光 -->
+  <div class="item">
+    <div class="title">暗处环境光</div>
+    <div class="desc">定义“暗光环境”的阈值。传感器读数低于此值时，视为处于暗处。<br>【数值越大】：越容易触发最低亮度。<br>【数值越小】：越难触发最低亮度。<br>填写范围：1 ~ 1000 且 < 亮处环境光</div>
+    <div class="row">
+      <span id="vDARK_LUX">-</span>
+      <input class="num" id="DARK_LUX" placeholder="输入">
+    </div>
+  </div>
+
+  <!-- 亮处环境光 -->
+  <div class="item">
+    <div class="title">亮处环境光</div>
+    <div class="desc">定义“亮光环境”的阈值。传感器读数高于此值时，视为处于亮处。<br>【数值越大】：越难触发最高亮度。<br>【数值越小】：越容易触发最高亮度。<br>填写范围：1 ~ 20000 且 > 暗处环境光</div>
+    <div class="row">
+      <span id="vBRIGHT_LUX">-</span>
+      <input class="num" id="BRIGHT_LUX" placeholder="输入">
+    </div>
+  </div>
+
+  <!-- 暗处亮度百分比 -->
+  <div class="item">
+    <div class="title">暗处亮度百分比</div>
+    <div class="desc">当处于“暗光环境”时，屏幕亮度会被限制在最大亮度的这个比例。<br>【数值越大】：暗处屏幕越亮。<br>【数值越小】：暗处屏幕越暗。<br>填写范围：1 ~ 100 且 < 亮处亮度百分比</div>
+    <div class="row">
+      <span id="vDARK_PCT">-</span>
+      <input class="num" id="DARK_PCT" placeholder="输入">
+    </div>
+  </div>
+
+  <!-- 亮处亮度百分比 -->
+  <div class="item">
+    <div class="title">亮处亮度百分比</div>
+    <div class="desc">当处于“亮光环境”时，屏幕亮度会被提升至最大亮度的这个比例。<br>【数值越大】：亮处屏幕越亮。<br>【数值越小】：亮处屏幕越暗。<br>填写范围：1 ~ 100 且 > 暗处亮度百分比</div>
+    <div class="row">
+      <span id="vBRIGHT_PCT">-</span>
+      <input class="num" id="BRIGHT_PCT" placeholder="输入">
+    </div>
+  </div>
+
+  <!-- 亮度增长速度 -->
+  <div class="item">
+    <div class="title">亮度增长速度</div>
+    <div class="desc">控制“环境光”中间段的亮度增长速度。<br>【数值越大】：中间段亮度增长越快。<br>【数值越小】：中间段亮度增长越慢。<br>基准：100 = 无修正<br>填写范围：50 ~ 500</div>
+    <div class="row">
+      <span id="vGAMMA">-</span>
+      <input class="num" id="BRIGHTNESS_GAMMA" placeholder="输入">
+    </div>
+  </div>
+
+  <!-- 亮度渐变速度 -->
+  <div class="item">
+    <div class="title">亮度渐变速度</div>
+    <div class="desc">从当前亮度到目标亮度渐变的速度。<br>【数值越大】：变化越慢。<br>【数值越小】：变化越快<br>填写范围：1 ~ 5</div>
+    <div class="row">
+      <span id="vTRANSITION">-</span>
+      <input class="num" id="TRANSITION_DURATION" placeholder="输入">
+    </div>
+  </div>
+</div>
+
+<!-- 日志弹窗 -->
+<div id="logModal" class="modal">
+  <div class="modal-box">
+    <div class="modal-header"><span>实时日志</span><span class="close" onclick="closeLog()">✕</span></div>
+    <pre id="logText"></pre>
+    <div class="modal-footer"><button onclick="downloadLog()">下载</button><button onclick="refreshLog()">刷新</button></div>
+  </div>
+</div>
+
+<!-- 捐赠弹窗 -->
+<div id="donateModal" class="modal">
+  <div class="modal-box" style="text-align:center;">
+    <div class="modal-header"><span>支持作者</span><span class="close" onclick="closeDonate()">✕</span></div>
+    <img src="jz.jpg" style="width:80%;border-radius:12px;margin:10px 0;">
+    <!-- 捐赠按钮 -->
+    <button onclick="execJz()" style="padding: 16px 32px; font-size: 16px; background: linear-gradient(135deg, #ff4d4f 0%, #ff7875 100%); border-radius: 12px; color: white; border: none; cursor: pointer; box-shadow: 0 4px 12px rgba(255,77,79,0.3); margin-top: 10px;">跳转微信捐赠</button>
+  </div>
+</div>
+
+<script type="module">
+import { exec } from "./webui.js";
+
+const MOD = "/data/adb/modules/brightness_diy";
+const WEB = MOD + "/webroot";
+
+let timer = null;
+let editingVariables = {};
+let isLoading = false; // 防止并行请求
+
+/* 弹窗关闭 */
+document.addEventListener('DOMContentLoaded', () => {
+  const closeBtn = document.getElementById('alertCloseBtn');
+  if (closeBtn) {
+    closeBtn.addEventListener('click', () => {
+      document.getElementById('alertModal').style.display = 'none';
+    });
+  }
+});
+
+/* 显示弹窗 */
+function showAlert(message) {
+  document.getElementById("alertMessage").textContent = message;
+  document.getElementById("alertModal").style.display = "flex";
+}
+
+/* 读取配置（串行执行） */
+async function load() {
+  if (isLoading) return; // 防止并行
+  isLoading = true;
+  
+  try {
+    const out = await exec(`sh ${WEB}/read.sh`);
+    const lines = out.split("\n").filter(l => l.includes("="));
+    
+    lines.forEach(l => {
+      const [k, v] = l.split("=");
+      if (!k || !v) return;
+
+      const el = document.getElementById(k);
+      if (el) el.textContent = v;
+
+      if (k === "SERVICE_PAUSE") {
+        const isRunning = v === "0";
+        document.getElementById("SERVICE_PAUSE_TEXT").textContent = isRunning ? "运行中" : "暂停";
+        document.getElementById("SERVICE_PAUSE").checked = isRunning;
+      }
+
+      let sid;
+      if (k === "BRIGHTNESS_GAMMA") sid = "vGAMMA";
+      else if (k === "TRANSITION_DURATION") sid = "vTRANSITION";
+      else sid = "v" + k;
+
+      const s = document.getElementById(sid);
+      if (s && !editingVariables[k]) {
+        s.textContent = v;
+      }
+    });
+  } catch (e) {
+    console.error("读取失败:", e);
+  } finally {
+    isLoading = false;
+  }
+}
+
+/* 保存配置（自身范围验证优先） */
+async function save(isSwitch = false) {
+  const inputs = [
+    { id: "DARK_LUX", name: "暗处环境光", min: 1, max: 1000 },
+    { id: "BRIGHT_LUX", name: "亮处环境光", min: 1, max: 20000 },
+    { id: "DARK_PCT", name: "暗处亮度百分比", min: 1, max: 100 },
+    { id: "BRIGHT_PCT", name: "亮处亮度百分比", min: 1, max: 100 },
+    { id: "BRIGHTNESS_GAMMA", name: "亮度增长速度", min: 50, max: 500 },
+    { id: "TRANSITION_DURATION", name: "亮度渐变速度", min: 1, max: 5 }
+  ];
+
+  let hasValue = false;
+  const values = {};
+
+  // 顺序验证：逐个输入框检查，自身范围优先
+  for (const input of inputs) {
+    const el = document.getElementById(input.id);
+    const value = el.value.trim();
+    
+    if (value !== "") {
+      hasValue = true;
+      const num = Number(value);
+      
+      // 非数字验证
+      if (isNaN(num)) {
+        showAlert(`${input.name}必须是数字`);
+        return;
+      }
+      
+      // 自身范围验证
+      if (num < input.min || num > input.max) {
+        switch (input.id) {
+          case "DARK_LUX":
+            showAlert("填写范围：1 ~ 1000 且 < 亮处环境光");
+            break;
+          case "BRIGHT_LUX":
+            showAlert("填写范围：1 ~ 20000 且 > 暗处环境光");
+            break;
+          case "DARK_PCT":
+            showAlert("填写范围：1 ~ 100 且 < 亮处亮度百分比");
+            break;
+          case "BRIGHT_PCT":
+            showAlert("填写范围：1 ~ 100 且 > 暗处亮度百分比");
+            break;
+          case "BRIGHTNESS_GAMMA":
+            showAlert("填写范围：50 ~ 500");
+            break;
+          case "TRANSITION_DURATION":
+            showAlert("填写范围：1 ~ 5");
+            break;
+        }
+        return; // 立即终止，不保存
+      }
+      
+      values[input.id] = num;
+    }
+  }
+
+  // 开关保存不需要检查输入框
+  if (!isSwitch && !hasValue) {
+    showAlert("请至少填写一个输入框");
+    return;
+  }
+
+  // 变量间依赖关系验证
+  const darkLux = values["DARK_LUX"] || Number(document.getElementById("vDARK_LUX").textContent) || 5;
+  const brightLux = values["BRIGHT_LUX"] || Number(document.getElementById("vBRIGHT_LUX").textContent) || 1500;
+  const darkPct = values["DARK_PCT"] || Number(document.getElementById("vDARK_PCT").textContent) || 10;
+  const brightPct = values["BRIGHT_PCT"] || Number(document.getElementById("vBRIGHT_PCT").textContent) || 95;
+
+  // 暗处环境光
+  if (values["DARK_LUX"] && values["DARK_LUX"] >= brightLux) {
+    showAlert("填写范围：1 ~ 1000 且 < “亮处环境光”");
+    return;
+  }
+  
+  // 亮处环境光
+  if (values["BRIGHT_LUX"] && (values["BRIGHT_LUX"] <= darkLux || values["BRIGHT_LUX"] > 20000)) {
+    showAlert("填写范围：1 ~ 20000 且 > 暗处环境光");
+    return;
+  }
+  
+  // 暗处亮度百分比
+  if (values["DARK_PCT"] && values["DARK_PCT"] >= brightPct) {
+    showAlert("填写范围：1 ~ 100 且 < 亮处亮度百分比");
+    return;
+  }
+  
+  // 亮处亮度百分比
+  if (values["BRIGHT_PCT"] && (values["BRIGHT_PCT"] <= darkPct || values["BRIGHT_PCT"] > 100)) {
+    showAlert("填写范围：1 ~ 100 且 > 暗处亮度百分比");
+    return;
+  }
+
+  // 所有验证通过，执行保存
+  const cfg = `
+SERVICE_PAUSE=${document.getElementById("SERVICE_PAUSE").checked ? "0" : "1"}
+DARK_LUX=${values["DARK_LUX"] || document.getElementById("vDARK_LUX").textContent}
+BRIGHT_LUX=${values["BRIGHT_LUX"] || document.getElementById("vBRIGHT_LUX").textContent}
+DARK_PCT=${values["DARK_PCT"] || document.getElementById("vDARK_PCT").textContent}
+BRIGHT_PCT=${values["BRIGHT_PCT"] || document.getElementById("vBRIGHT_PCT").textContent}
+BRIGHTNESS_GAMMA=${values["BRIGHTNESS_GAMMA"] || document.getElementById("vGAMMA").textContent}
+TRANSITION_DURATION=${values["TRANSITION_DURATION"] || document.getElementById("vTRANSITION").textContent}
+`.trim();
+
+  const b64 = btoa(unescape(encodeURIComponent(cfg)));
+  await exec(`echo "${b64}" | sh ${WEB}/write.sh`);
+
+  // 更新左侧显示
+  inputs.forEach(input => {
+    const sid = input.id === "BRIGHTNESS_GAMMA" ? "vGAMMA" : 
+                input.id === "TRANSITION_DURATION" ? "vTRANSITION" : "v" + input.id;
+    const s = document.getElementById(sid);
+    if (s && values[input.id]) {
+      s.textContent = values[input.id];
+    }
+  });
+
+  showAlert("保存成功");
+}
+
+/* 输入框事件（移除强制限制，让save()全权验证） */
+[
+  ["DARK_LUX", 1, 1000],
+  ["BRIGHT_LUX", 1, 20000],
+  ["DARK_PCT", 1, 100],
+  ["BRIGHT_PCT", 1, 100],
+  ["BRIGHTNESS_GAMMA", 50, 500],
+  ["TRANSITION_DURATION", 1, 5]
+].forEach(([id, min, max]) => {
+  const el = document.getElementById(id);
+  
+  el.onfocus = () => {
+    editingVariables[id] = true;
+    el.value = "";
+    // 强制浏览器重排，确保滚动生效
+    document.body.style.paddingBottom = "50vh"; // 底部留白半个屏幕
+    el.style.transform = "translateZ(0)"; // 强制GPU加速
+    
+    // 延迟滚动，确保输入法完全弹出
+    setTimeout(() => {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 300);
+  };
+  
+  el.onblur = () => {
+    editingVariables[id] = false;
+    document.body.style.paddingBottom = ""; // 恢复留白
+    const value = el.value.trim();
+    if (value !== "") {
+      save(false); // 直接调用save()，由save()验证范围
+    }
+    el.value = ""; // 失焦后清空输入框，显示“输入”占位符
+  };
+});
+
+/* 开关事件（单独处理，不检查输入框） */
+document.getElementById("SERVICE_PAUSE").onchange = () => {
+  save(true); // 是开关，不检查输入框
+};
+
+/* 重置默认 */
+window.resetDefault = async () => {
+  const defaultCfg = `
+SERVICE_PAUSE=0
+DARK_LUX=1
+BRIGHT_LUX=1500
+DARK_PCT=10
+BRIGHT_PCT=99
+BRIGHTNESS_GAMMA=200
+TRANSITION_DURATION=1
+`.trim();
+
+  const b64 = btoa(unescape(encodeURIComponent(defaultCfg)));
+  await exec(`echo "${b64}" | sh ${WEB}/write.sh`);
+  showAlert("已重置为默认值");
+  load();
+};
+
+/* 捐赠：跳转失败问题 */
+window.donate = () => document.getElementById("donateModal").style.display = "flex";
+window.closeDonate = () => document.getElementById("donateModal").style.display = "none";
+window.execJz = async () => {
+  try {
+    // 使用绝对路径执行
+    await exec(`sh ${MOD}/.投币捐赠.sh`);
+    showAlert("正在跳转到支付页面...");
+  } catch (e) {
+    showAlert(`跳转失败，请检查 jz.sh 是否存在且可执行。\n错误详情：${e.message}`);
+  }
+};
+
+/* 日志：自动滚到底部 */
+window.openLog = async () => { 
+  document.getElementById("logModal").style.display = "flex"; 
+  refreshLog(); 
+};
+window.closeLog = () => document.getElementById("logModal").style.display = "none";
+
+window.refreshLog = async () => {
+  try {
+    const logContent = await exec(`sh ${WEB}/get_log.sh`);
+    const logText = document.getElementById("logText");
+    logText.textContent = logContent || "(空)";
+    // 自动跳到日志内容最底部
+    logText.scrollTop = logText.scrollHeight;
+  } catch (e) {
+    document.getElementById("logText").textContent = "读取日志失败：" + e.message;
+  }
+};
+
+/* 下载日志：提示存储路径和文件名 */
+window.downloadLog = async () => {
+  try {
+    const result = await exec(`sh ${WEB}/download_log.sh`);
+    showAlert(`日志已下载：\n${result}`);
+  } catch (e) {
+    showAlert("下载失败：" + e.message);
+  }
+};
+
+/* 前台刷新控制（串行） */
+function start() { 
+  if (timer) return; 
+  load(); 
+  timer = setInterval(load, 2000); 
+}
+function stop() { 
+  clearInterval(timer); 
+  timer = null; 
+}
+document.addEventListener("visibilitychange", () => document.hidden ? stop() : start());
+start();
+</script>
+</body>
+</html>
